@@ -28,7 +28,9 @@ from src.utils import (
     get_base_model_from_feature_model,
     is_anti_truncation_model,
     authenticate_gemini_flexible,
-    is_fake_streaming_model
+    is_fake_streaming_model,
+    is_antigravity_model,
+    is_iflow_model,
 )
 
 # 本地模块 - 转换器（假流式需要）
@@ -84,6 +86,12 @@ async def generate_content(
     use_anti_truncation = is_anti_truncation_model(model)
     real_model = get_base_model_from_feature_model(model)
 
+    # 检测是否为 Antigravity 模型
+    use_antigravity = is_antigravity_model(real_model)
+
+    # 检测是否为 iFlow 模型
+    use_iflow = is_iflow_model(real_model)
+
     # 对于抗截断模型的非流式请求，给出警告
     if use_anti_truncation:
         log.warning("抗截断功能仅在流式传输时有效，非流式请求将忽略此设置")
@@ -91,9 +99,14 @@ async def generate_content(
     # 更新模型名为真实模型名
     normalized_dict["model"] = real_model
 
-    # 规范化 Gemini 请求 (使用 geminicli 模式)
+    # 规范化 Gemini 请求 (根据模式选择)
+    if use_iflow:
+        mode = "geminicli"
+    else:
+        mode = "antigravity" if use_antigravity else "geminicli"
+
     from src.converter.gemini_fix import normalize_gemini_request
-    normalized_dict = await normalize_gemini_request(normalized_dict, mode="geminicli")
+    normalized_dict = await normalize_gemini_request(normalized_dict, mode=mode)
 
     # 准备API请求格式 - 提取model并将其他字段放入request中
     api_request = {
@@ -102,7 +115,13 @@ async def generate_content(
     }
 
     # 调用 API 层的非流式请求
-    from src.api.geminicli import non_stream_request
+    if use_iflow:
+        from src.api.iflow import non_stream_request
+    elif use_antigravity:
+        from src.api.antigravity import non_stream_request
+    else:
+        from src.api.geminicli import non_stream_request
+
     response = await non_stream_request(body=api_request)
 
     # 解包装响应：GeminiCli API 返回的格式有额外的 response 包装层
@@ -145,13 +164,23 @@ async def stream_generate_content(
     use_anti_truncation = is_anti_truncation_model(model)
     real_model = get_base_model_from_feature_model(model)
 
+    # 检测是否为 Antigravity 模型
+    use_antigravity = is_antigravity_model(real_model)
+
+    # 检测是否为 iFlow 模型
+    use_iflow = is_iflow_model(real_model)
+
     # 更新模型名为真实模型名
     normalized_dict["model"] = real_model
 
     # ========== 假流式生成器 ==========
     async def fake_stream_generator():
         from src.converter.gemini_fix import normalize_gemini_request
-        normalized_req = await normalize_gemini_request(normalized_dict.copy(), mode="geminicli")
+        if use_iflow:
+            mode = "geminicli"
+        else:
+            mode = "antigravity" if use_antigravity else "geminicli"
+        normalized_req = await normalize_gemini_request(normalized_dict.copy(), mode=mode)
 
         # 准备API请求格式 - 提取model并将其他字段放入request中
         api_request = {
@@ -165,7 +194,12 @@ async def stream_generate_content(
 
         # 异步发送实际请求
         async def get_response():
-            from src.api.geminicli import non_stream_request
+            if use_iflow:
+                from src.api.iflow import non_stream_request
+            elif use_antigravity:
+                from src.api.antigravity import non_stream_request
+            else:
+                from src.api.geminicli import non_stream_request
             response = await non_stream_request(body=api_request)
             return response
 
@@ -266,10 +300,19 @@ async def stream_generate_content(
         from src.converter.gemini_fix import normalize_gemini_request
         from src.converter.anti_truncation import AntiTruncationStreamProcessor
         from src.converter.anti_truncation import apply_anti_truncation
-        from src.api.geminicli import stream_request
+        if use_iflow:
+            from src.api.iflow import stream_request
+        elif use_antigravity:
+            from src.api.antigravity import stream_request
+        else:
+            from src.api.geminicli import stream_request
 
         # 先进行基础标准化
-        normalized_req = await normalize_gemini_request(normalized_dict.copy(), mode="geminicli")
+        if use_iflow:
+            mode = "geminicli"
+        else:
+            mode = "antigravity" if use_antigravity else "geminicli"
+        normalized_req = await normalize_gemini_request(normalized_dict.copy(), mode=mode)
 
         # 准备API请求格式 - 提取model并将其他字段放入request中
         api_request = {
@@ -335,10 +378,19 @@ async def stream_generate_content(
     # ========== 普通流式生成器 ==========
     async def normal_stream_generator():
         from src.converter.gemini_fix import normalize_gemini_request
-        from src.api.geminicli import stream_request
+        if use_iflow:
+            from src.api.iflow import stream_request
+        elif use_antigravity:
+            from src.api.antigravity import stream_request
+        else:
+            from src.api.geminicli import stream_request
         from fastapi import Response
 
-        normalized_req = await normalize_gemini_request(normalized_dict.copy(), mode="geminicli")
+        if use_iflow:
+            mode = "geminicli"
+        else:
+            mode = "antigravity" if use_antigravity else "geminicli"
+        normalized_req = await normalize_gemini_request(normalized_dict.copy(), mode=mode)
 
         # 准备API请求格式 - 提取model并将其他字段放入request中
         api_request = {

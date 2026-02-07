@@ -28,6 +28,8 @@ from src.utils import (
     get_base_model_from_feature_model,
     is_anti_truncation_model,
     is_fake_streaming_model,
+    is_antigravity_model,
+    is_iflow_model,
     authenticate_bearer,
 )
 
@@ -82,6 +84,12 @@ async def chat_completions(
     use_anti_truncation = is_anti_truncation_model(openai_request.model)
     real_model = get_base_model_from_feature_model(openai_request.model)
 
+    # 检测是否为 Antigravity 模型
+    use_antigravity = is_antigravity_model(real_model)
+
+    # 检测是否为 iFlow 模型
+    use_iflow = is_iflow_model(real_model)
+
     # 获取流式标志
     is_streaming = openai_request.stream
 
@@ -99,9 +107,16 @@ async def chat_completions(
     # convert_openai_to_gemini_request 不包含 model 字段，需要手动添加
     gemini_dict["model"] = real_model
 
-    # 规范化 Gemini 请求 (使用 geminicli 模式)
+    # 规范化 Gemini 请求 (根据模式选择)
+    if use_iflow:
+        # iFlow doesn't need normalization for Gemini CLI/Antigravity quirks
+        # But we still need to process it to ensure it's clean Gemini format for our pipeline
+        mode = "geminicli" # Default mode
+    else:
+        mode = "antigravity" if use_antigravity else "geminicli"
+
     from src.converter.gemini_fix import normalize_gemini_request
-    gemini_dict = await normalize_gemini_request(gemini_dict, mode="geminicli")
+    gemini_dict = await normalize_gemini_request(gemini_dict, mode=mode)
 
     # 准备API请求格式 - 提取model并将其他字段放入request中
     api_request = {
@@ -112,7 +127,13 @@ async def chat_completions(
     # ========== 非流式请求 ==========
     if not is_streaming:
         # 调用 API 层的非流式请求
-        from src.api.geminicli import non_stream_request
+        if use_iflow:
+            from src.api.iflow import non_stream_request
+        elif use_antigravity:
+            from src.api.antigravity import non_stream_request
+        else:
+            from src.api.geminicli import non_stream_request
+
         response = await non_stream_request(body=api_request)
 
         # 检查响应状态码
@@ -152,7 +173,12 @@ async def chat_completions(
 
         # 异步发送实际请求
         async def get_response():
-            from src.api.geminicli import non_stream_request
+            if use_iflow:
+                from src.api.iflow import non_stream_request
+            elif use_antigravity:
+                from src.api.antigravity import non_stream_request
+            else:
+                from src.api.geminicli import non_stream_request
             response = await non_stream_request(body=api_request)
             return response
 
@@ -275,7 +301,12 @@ async def chat_completions(
     # ========== 流式抗截断生成器 ==========
     async def anti_truncation_generator():
         from src.converter.anti_truncation import AntiTruncationStreamProcessor
-        from src.api.geminicli import stream_request
+        if use_iflow:
+            from src.api.iflow import stream_request
+        elif use_antigravity:
+            from src.api.antigravity import stream_request
+        else:
+            from src.api.geminicli import stream_request
         from src.converter.anti_truncation import apply_anti_truncation
 
         max_attempts = await get_anti_truncation_max_attempts()
@@ -340,7 +371,12 @@ async def chat_completions(
 
     # ========== 普通流式生成器 ==========
     async def normal_stream_generator():
-        from src.api.geminicli import stream_request
+        if use_iflow:
+            from src.api.iflow import stream_request
+        elif use_antigravity:
+            from src.api.antigravity import stream_request
+        else:
+            from src.api.geminicli import stream_request
         from fastapi import Response
         import uuid
 

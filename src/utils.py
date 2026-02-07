@@ -64,6 +64,15 @@ BASE_MODELS = [
     "gemini-3-flash-preview"
 ]
 
+IFLOW_MODELS = [
+    "qwen3-coder-plus",
+    "deepseek-v3.2",
+    "kimi-k2",
+    "glm-4.6",
+    "deepseek-r1",
+    "qwen3-max"
+]
+
 
 # ====================== Model Helper Functions ======================
 
@@ -75,6 +84,27 @@ def is_fake_streaming_model(model_name: str) -> bool:
 def is_anti_truncation_model(model_name: str) -> bool:
     """Check if model name indicates anti-truncation should be used."""
     return model_name.startswith("流式抗截断/")
+
+
+def is_antigravity_model(model_name: str) -> bool:
+    """
+    Check if model name indicates it should be handled by Antigravity API.
+
+    Includes Claude models and models explicitly marked as Antigravity.
+    """
+    model_lower = model_name.lower()
+    keywords = ["claude", "opus", "sonnet", "haiku"]
+    return any(keyword in model_lower for keyword in keywords)
+
+
+def is_iflow_model(model_name: str) -> bool:
+    """Check if model name indicates it should be handled by iFlow API."""
+    # Check against known iFlow models
+    # Also support iflow/ prefix just in case
+    base_model = get_base_model_from_feature_model(model_name)
+    if base_model in IFLOW_MODELS:
+        return True
+    return model_name.startswith("iflow/")
 
 
 def get_base_model_from_feature_model(model_name: str) -> str:
@@ -142,6 +172,12 @@ def get_available_models(router_type: str = "openai") -> List[str]:
             models.append(f"{base_model}{combined_suffix}")
             models.append(f"假流式/{base_model}{combined_suffix}")
             models.append(f"流式抗截断/{base_model}{combined_suffix}")
+
+    # Add iFlow models
+    for model in IFLOW_MODELS:
+        models.append(model)
+        models.append(f"假流式/{model}")
+        models.append(f"流式抗截断/{model}")
 
     return models
 
