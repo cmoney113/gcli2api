@@ -10,3 +10,5 @@ oauthlib>=3.3.1
 motor>=3.7.1
 aiosqlite>=0.20.0
 pypinyin>=0.51.0
+PySide6>=6.8.1
+PySide6-Fluent-Widgets[full]>=1.7.3

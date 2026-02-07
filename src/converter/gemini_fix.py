@@ -339,7 +339,7 @@ async def normalize_gemini_request(
             original_model = model
             if "opus" in model.lower():
                 model = "claude-opus-4-5-thinking"
-            elif "sonnet" in model.lower() or "haiku" in model.lower():
+            elif "sonnet" in model.lower():
                 model = "claude-sonnet-4-5-thinking"
             elif "haiku" in model.lower():
                 model = "gemini-2.5-flash"
